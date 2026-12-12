@@ -13,12 +13,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Verify media tools
+      - name: Prepare media tools in the CI environment
         run: |
-          command -v ffmpeg
-          command -v ffprobe
-          ffmpeg -version
-          ffprobe -version
+          python -m pip install static-ffmpeg==3.0
+          python -c "import os; from pathlib import Path; from static_ffmpeg import run; ffmpeg, ffprobe = run.get_or_fetch_platform_executables_else_raise(); open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8').write(str(Path(ffmpeg).parent) + chr(10)); assert Path(ffmpeg).parent == Path(ffprobe).parent"
+      - run: ffmpeg -version && ffprobe -version
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e '.[dev]'
       - run: ruff check src tests examples
