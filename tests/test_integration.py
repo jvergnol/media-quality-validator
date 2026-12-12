@@ -164,3 +164,76 @@ def test_helpers_and_invalid_config():
         run(["this-command-does-not-exist"], 1)
     with pytest.raises(ValueError):
         Profile(min_lufs=-10, max_lufs=-20)
+
+
+def test_cli_rejects_hardlink_output(samples, tmp_path):
+    """A distinct path to the same inode must not replace the input."""
+    import os
+
+    media = tmp_path / "input.wav"
+    media.write_bytes(samples["silent"].read_bytes())
+    alias = tmp_path / "report.txt"
+    os.link(media, alias)
+    original = media.read_bytes()
+    profile = tmp_path / "profile.yaml"
+    profile.write_text("require_video: false\n")
+    result = CliRunner().invoke(
+        app, [str(media), "--profile", str(profile), "--output", str(alias)]
+    )
+    assert result.exit_code == 2
+    assert media.read_bytes() == original
+
+
+def test_vfr_sampling_limit_produces_warning(samples):
+    """The sampling cap must not report a partial scan as a full pass."""
+    report = validate(samples["good"], Profile(max_frames=10))
+    check = lookup(report, "variable_frame_rate")
+    assert check.status == "warning"
+    assert check.actual["truncated"] is True
+    assert check.actual["frames_sampled"] == 10
+
+
+def test_video_stream_after_audio(tmp_path):
+    """FFprobe stream indices must select the same video as the metadata check."""
+    media = make(
+        tmp_path / "audio-first.mp4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=2",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=160x90:rate=25:duration=2",
+        "-map",
+        "0:a",
+        "-map",
+        "1:v",
+        "-c:a",
+        "aac",
+        "-c:v",
+        "mpeg4",
+    )
+    report = validate(media, Profile())
+    assert lookup(report, "variable_frame_rate").status == "pass"
+    assert lookup(report, "video_stream").status == "pass"
+
+
+def test_variable_frame_rate_detected(tmp_path):
+    """Detect deliberately irregular presentation intervals."""
+    media = make(
+        tmp_path / "variable.mp4",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=160x90:rate=25:duration=3",
+        "-vf",
+        "select='not(mod(n,3))+not(mod(n,5))'",
+        "-fps_mode",
+        "vfr",
+        "-c:v",
+        "mpeg4",
+    )
+    check = lookup(validate(media, Profile(require_audio=False)), "variable_frame_rate")
+    assert check.status == "fail"
+    assert check.actual["variable"] is True

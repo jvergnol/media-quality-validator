@@ -119,8 +119,9 @@ def validate(path: Path, profile: Profile) -> Report:
     if not path.is_file():
         add("file", "fail", "readable file", "missing", "Provide an existing file.")
         return finish()
+    input_path = path.resolve()
     probe = run(
-        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
+        ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(input_path)],
         profile.timeout_seconds,
     )
     if probe.returncode:
@@ -178,7 +179,7 @@ def validate(path: Path, profile: Profile) -> Report:
             "error",
             "-xerror",
             "-i",
-            str(path),
+            str(input_path),
             "-map",
             "0:v?",
             "-map",
@@ -229,7 +230,7 @@ def validate(path: Path, profile: Profile) -> Report:
         equal("video_codec", profile.video_codec, video.get("codec_name"))
         equal("pixel_format", profile.pixel_format, video.get("pix_fmt"))
         minimum("video_bitrate_bps", profile.min_video_bitrate, number(video.get("bit_rate")))
-        analyze_video(path, profile, add)
+        analyze_video(input_path, profile, add, video["index"])
     if audio:
         equal("audio_codec", profile.audio_codec, audio.get("codec_name"))
         equal(
@@ -239,7 +240,7 @@ def validate(path: Path, profile: Profile) -> Report:
         )
         equal("channels", profile.channels, audio.get("channels"))
         minimum("audio_bitrate_bps", profile.min_audio_bitrate, number(audio.get("bit_rate")))
-        analyze_audio(path, profile, add)
+        analyze_audio(input_path, profile, add, audio["index"])
     if video and audio:
         vd, ad = number(video.get("duration")), number(audio.get("duration"))
         maximum(
@@ -264,7 +265,7 @@ def validate(path: Path, profile: Profile) -> Report:
     return finish()
 
 
-def analyze_video(path: Path, profile: Profile, add: Any) -> None:
+def analyze_video(path: Path, profile: Profile, add: Any, stream_index: int) -> None:
     """Detect black and frozen intervals and estimate frame-timestamp variability."""
     result = run(
         [
@@ -274,7 +275,7 @@ def analyze_video(path: Path, profile: Profile, add: Any) -> None:
             "-i",
             str(path),
             "-map",
-            "0:v:0",
+            f"0:{stream_index}",
             "-vf",
             f"blackdetect=d={profile.black_seconds}:pix_th=0.10,freezedetect=n=-60dB:d={profile.freeze_seconds}",
             "-an",
@@ -317,9 +318,9 @@ def analyze_video(path: Path, profile: Profile, add: Any) -> None:
             "-v",
             "error",
             "-select_streams",
-            "v:0",
+            str(stream_index),
             "-read_intervals",
-            f"%+#{profile.max_frames}",
+            f"%+#{profile.max_frames + 128}",
             "-show_entries",
             "frame=best_effort_timestamp_time",
             "-of",
@@ -339,8 +340,10 @@ def analyze_video(path: Path, profile: Profile, add: Any) -> None:
         return
     try:
         records = json.loads(frames.stdout).get("frames", [])
+        truncated = len(records) > profile.max_frames
+        sampled = records[: profile.max_frames]
         times = [
-            n for f in records if (n := number(f.get("best_effort_timestamp_time"))) is not None
+            n for f in sampled if (n := number(f.get("best_effort_timestamp_time"))) is not None
         ]
     except (ValueError, TypeError):
         times, records = [], []
@@ -356,17 +359,16 @@ def analyze_video(path: Path, profile: Profile, add: Any) -> None:
         return
     mid = median(intervals)
     varied = any(abs(v - mid) > max(0.001, mid * 0.02) for v in intervals)
-    truncated = len(records) >= profile.max_frames
     add(
         "variable_frame_rate",
         "fail" if varied else "warning" if truncated else "pass",
         "constant frame intervals",
-        {"variable": varied, "frames_sampled": len(records), "truncated": truncated},
+        {"variable": varied, "frames_sampled": len(times), "truncated": truncated},
         "Timestamp variation can be caused by time-base quantization; inspect before re-encoding.",
     )
 
 
-def analyze_audio(path: Path, profile: Profile, add: Any) -> None:
+def analyze_audio(path: Path, profile: Profile, add: Any, stream_index: int) -> None:
     """Measure integrated loudness, sample peak and silence via FFmpeg filters."""
     for kind, filters in (
         ("loudness", "ebur128=peak=none"),
@@ -384,7 +386,7 @@ def analyze_audio(path: Path, profile: Profile, add: Any) -> None:
                 "-i",
                 str(path),
                 "-map",
-                "0:a:0",
+                f"0:{stream_index}",
                 "-af",
                 filters,
                 "-vn",

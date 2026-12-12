@@ -34,7 +34,12 @@ def main(
         result = validate(media, Profile.model_validate(config))
         rendered = render(result, format)
         if output:
-            if output.resolve() in (media.resolve(), profile.resolve()):
+            inputs = (media, profile)
+            if any(
+                output.resolve() == source.resolve()
+                or (output.exists() and source.exists() and output.samefile(source))
+                for source in inputs
+            ):
                 raise ValueError("Output must not overwrite the media file or profile")
             output.write_text(rendered + "\n", encoding="utf-8")
         else:
