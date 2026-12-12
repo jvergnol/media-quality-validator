@@ -1,0 +1,8 @@
+name: Custom example
+require_video: true
+require_audio: true
+fps: 30
+fps_tolerance: 0.1
+silence_seconds: 2
+black_seconds: 0.5
+freeze_seconds: 1

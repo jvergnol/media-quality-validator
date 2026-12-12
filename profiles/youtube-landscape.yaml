@@ -1,0 +1,10 @@
+name: YouTube landscape example
+require_video: true
+require_audio: true
+width: 1920
+height: 1080
+aspect_ratio: 1.7777778
+video_codec: h264
+pixel_format: yuv420p
+min_lufs: -18
+max_lufs: -12

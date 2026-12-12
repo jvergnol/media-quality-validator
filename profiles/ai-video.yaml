@@ -1,0 +1,5 @@
+name: General AI video example
+require_video: true
+require_audio: false
+min_duration: 1
+max_stream_duration_difference: 0.5

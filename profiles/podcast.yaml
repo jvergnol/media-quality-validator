@@ -1,0 +1,7 @@
+name: Podcast example
+require_video: false
+require_audio: true
+sample_rate: 48000
+channels: 2
+min_lufs: -20
+max_lufs: -14
