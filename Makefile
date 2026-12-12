@@ -1,11 +1,11 @@
 .PHONY: install test lint typecheck check
 install:
-	python -m pip install -e '.[dev]'
+	uv sync --locked
 test:
-	python -m pytest -q --cov=media_quality_validator --cov-report=term-missing
+	uv run --locked pytest -q --cov=media_quality_validator --cov-report=term-missing
 lint:
-	ruff check src tests examples
-	ruff format --check src tests examples
+	uv run --locked ruff check src tests examples
+	uv run --locked ruff format --check src tests examples
 typecheck:
-	mypy src
+	uv run --locked mypy src
 check: lint typecheck test

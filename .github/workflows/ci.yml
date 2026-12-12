@@ -13,14 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
       - name: Prepare media tools in the CI environment
         run: |
-          python -m pip install static-ffmpeg==3.0
-          python -c "import os; from pathlib import Path; from static_ffmpeg import run; ffmpeg, ffprobe = run.get_or_fetch_platform_executables_else_raise(); open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8').write(str(Path(ffmpeg).parent) + chr(10)); assert Path(ffmpeg).parent == Path(ffprobe).parent"
+          uv run --locked --with static-ffmpeg==3.0 python -c "import os; from pathlib import Path; from static_ffmpeg import run; ffmpeg, ffprobe = run.get_or_fetch_platform_executables_else_raise(); open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8').write(str(Path(ffmpeg).parent) + chr(10)); assert Path(ffmpeg).parent == Path(ffprobe).parent"
       - run: ffmpeg -version && ffprobe -version
-      - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e '.[dev]'
-      - run: ruff check src tests examples
-      - run: ruff format --check src tests examples
-      - run: mypy src
-      - run: pytest -q --cov=media_quality_validator --cov-report=term-missing
+      - run: uv run --locked ruff check src tests examples
+      - run: uv run --locked ruff format --check src tests examples
+      - run: uv run --locked mypy src
+      - run: uv run --locked pytest -q --cov=media_quality_validator --cov-report=term-missing
